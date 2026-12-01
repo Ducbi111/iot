@@ -4,6 +4,7 @@ import { Line } from 'react-chartjs-2'
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend } from 'chart.js'
 import { getJson, postJson } from '../api.js'
 import { createSocket } from '../socket.js'
+import { buildLightRandomChart, formatClockTick } from '../lightRandomChart.js'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend)
 
@@ -95,56 +96,33 @@ export default function Dashboard() {
     },
   }), [envRange])
 
-  // Biểu đồ 2: ánh sáng (ADC) + random (%). Trục trái ADC, trục phải %.
-  // Gộp timestamp của 2 nguồn thành 1 trục thời gian chung; mỗi đường chỉ có điểm tại
-  // đúng thời điểm nó ghi, chỗ trống để null và spanGaps nối qua.
-  const lightRandomData = useMemo(() => {
-    const toKey = (value) => String(value ?? '').slice(0, 19)
+  // Biểu đồ 2: ánh sáng (ADC) + random (%) trên TRỤC THỜI GIAN THẬT (epoch ms).
+  // Mỗi đường có điểm {x,y} tại đúng thời điểm nó ghi -> liền mạch, không chèn null,
+  // điểm cũ không nhảy khi series kia cập nhật. Khung X khóa theo series Random.
+  const lightRandom = useMemo(() => buildLightRandomChart(chart, randomChart), [chart, randomChart])
 
-    const toValue = (value) => {
-      if (value === null || value === undefined || value === '') return null
-      const number = Number(value)
-      return Number.isFinite(number) ? number : null
-    }
-
-    const buildMap = (timestamps, values) => {
-      const map = new Map()
-      timestamps.forEach((stamp, index) => {
-        const key = toKey(stamp)
-        const value = toValue(values[index])
-        if (!key || value === null) return
-        map.set(key, value)
-      })
-      return map
-    }
-
-    const lightMap = buildMap(chart.recordedAt || [], chart.light || [])
-    const randomMap = buildMap(randomChart.recordedAt || [], randomChart.values || [])
-
-    // Trục thời gian chung, sắp xếp theo chuỗi 'YYYY-MM-DD HH:MM:SS' là đã đúng thứ tự thời gian.
-    const keys = [...new Set([...lightMap.keys(), ...randomMap.keys()])].sort()
-
-    return {
-      labels: keys.map((key) => key.slice(11, 19)),
-      datasets: [
-        { label: 'Ánh sáng (ADC)', data: keys.map((key) => (lightMap.has(key) ? lightMap.get(key) : null)), borderColor: '#f39c12', backgroundColor: 'rgba(243,156,18,0.1)', borderWidth: 2, fill: false, tension: 0.2, pointRadius: 4, yAxisID: 'yLight', spanGaps: true },
-        { label: 'Random (%)', data: keys.map((key) => (randomMap.has(key) ? randomMap.get(key) : null)), borderColor: '#8b5cf6', backgroundColor: 'rgba(139,92,246,0.12)', borderWidth: 2, fill: false, tension: 0.25, pointRadius: 4, yAxisID: 'yRandom', spanGaps: true },
-      ],
-    }
-  }, [chart, randomChart])
+  const lightRandomData = useMemo(() => ({
+    datasets: [
+      { label: 'Ánh sáng (ADC)', data: lightRandom.lightData, borderColor: '#f39c12', backgroundColor: 'rgba(243,156,18,0.1)', borderWidth: 2, fill: false, tension: 0.2, pointRadius: 4, yAxisID: 'yLight' },
+      { label: 'Random (%)', data: lightRandom.randomData, borderColor: '#8b5cf6', backgroundColor: 'rgba(139,92,246,0.12)', borderWidth: 2, fill: false, tension: 0.25, pointRadius: 4, yAxisID: 'yRandom' },
+    ],
+  }), [lightRandom])
 
   const lightRandomOptions = useMemo(() => ({
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
     interaction: { mode: 'index', intersect: false },
-    plugins: { legend: { position: 'top' } },
+    plugins: {
+      legend: { position: 'top' },
+      tooltip: { callbacks: { title: (items) => (items.length ? formatClockTick(items[0].parsed.x) : '') } },
+    },
     scales: {
-      x: { title: { display: true, text: 'Thời gian' } },
+      x: { type: 'linear', min: lightRandom.xMin ?? undefined, max: lightRandom.xMax ?? undefined, title: { display: true, text: 'Thời gian' }, ticks: { callback: (value) => formatClockTick(value) } },
       yLight: { type: 'linear', position: 'left', min: 0, suggestedMax: 1023, title: { display: true, text: 'Giá trị ADC' } },
       yRandom: { type: 'linear', position: 'right', min: 0, max: 100, title: { display: true, text: 'Giá trị (%)' }, grid: { drawOnChartArea: false } },
     },
-  }), [])
+  }), [lightRandom])
 
   const orderedDevices = useMemo(() => [...devices].sort((a, b) => {
     if (a.deviceType !== b.deviceType) return a.deviceType === 'LIGHT' ? -1 : 1
