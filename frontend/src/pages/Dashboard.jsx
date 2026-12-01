@@ -112,7 +112,7 @@ export default function Dashboard() {
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
-    interaction: { mode: 'index', intersect: false },
+    interaction: { mode: 'nearest', intersect: false },
     plugins: {
       legend: { position: 'top' },
       tooltip: { callbacks: { title: (items) => (items.length ? formatClockTick(items[0].parsed.x) : '') } },
