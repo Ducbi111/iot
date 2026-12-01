@@ -1,0 +1,360 @@
+HƯỚNG DẪN CÁC LỆNH CHẠY HỆ THỐNG IOT MONITORING
+
+Hệ điều hành: Windows, sử dụng PowerShell
+Thư mục dự án: D:\IoTMonitoring\iot-monitoring-project
+
+Nên mở ba cửa sổ PowerShell riêng:
+
+- Cửa sổ 1: MQTT Broker
+- Cửa sổ 2: Backend
+- Cửa sổ 3: Frontend
+
+============================================================
+1. KIỂM TRA CÁC PHẦN MỀM CẦN THIẾT
+============================================================
+
+Kiểm tra Node.js và npm:
+
+node --version
+npm --version
+
+Kiểm tra Mosquitto:
+
+mosquitto -h
+
+Nếu PowerShell không nhận lệnh mosquitto, sử dụng đường dẫn đầy đủ:
+
+& "C:\Program Files\mosquitto\mosquitto.exe" -h
+
+Hệ thống nên sử dụng Node.js 20 LTS trở lên. Mosquitto phải được cài đặt
+và cấu hình cùng port, username, password với backend và ESP8266.
+
+============================================================
+2. CẤU HÌNH MQTT BROKER
+============================================================
+
+File cấu hình Mosquitto thường nằm tại:
+
+C:\Program Files\mosquitto\mosquitto.conf
+
+Các thiết lập cần có trong file cấu hình:
+
+listener 11226
+allow_anonymous false
+password_file C:\Program Files\mosquitto\password_file
+
+Tạo file mật khẩu MQTT nếu chưa có. Mở PowerShell bằng quyền Administrator
+và thay <MQTT_USERNAME> bằng username muốn sử dụng:
+
+& "C:\Program Files\mosquitto\mosquitto_passwd.exe" -c "C:\Program Files\mosquitto\password_file" <MQTT_USERNAME>
+
+Lệnh sẽ yêu cầu nhập mật khẩu hai lần. Username và password này phải giống
+trong ba nơi:
+
+- File backend\.env
+- Chương trình ESP8266
+- Các lệnh mosquitto_pub/mosquitto_sub dùng để kiểm thử
+
+Nếu file password_file đã tồn tại và chỉ muốn thêm một tài khoản, không dùng
+tham số -c vì -c sẽ tạo lại file:
+
+& "C:\Program Files\mosquitto\mosquitto_passwd.exe" "C:\Program Files\mosquitto\password_file" <MQTT_USERNAME>
+
+============================================================
+3. NẠP VÀ CHẠY CHƯƠNG TRÌNH TRÊN ESP8266
+============================================================
+
+ESP8266 phải chạy firmware Arduino để đọc DHT11/LDR, publish dữ liệu cảm biến
+và nhận lệnh điều khiển. Arduino IDE chỉ cần dùng để nạp chương trình hoặc xem
+Serial Monitor; không bắt buộc phải mở liên tục sau khi đã nạp firmware.
+
+Trước khi nạp, mở file chương trình .ino trong Arduino IDE và kiểm tra:
+
+- Wi-Fi SSID và password đúng với mạng máy tính đang sử dụng.
+- MQTT server là địa chỉ IPv4 của máy tính chạy Mosquitto, không dùng
+  127.0.0.1 trong code ESP8266.
+- MQTT port là 11226.
+- MQTT username và password giống Mosquitto và backend\.env.
+- Các topic MQTT trùng với backend:
+
+iot/node01/sensors
+iot/node01/light/action
+iot/node01/fan/action
+iot/node01/all/action
+iot/node01/light/status
+iot/node01/fan/status
+iot/node01/all/status
+
+Xem địa chỉ IPv4 của máy tính bằng PowerShell:
+
+ipconfig
+
+Chọn địa chỉ IPv4 của card Wi-Fi đang kết nối, ví dụ 192.168.1.103, rồi điền
+địa chỉ đó vào biến MQTT server trong chương trình ESP8266.
+
+Trong Arduino IDE:
+
+1. Chọn board NodeMCU 1.0 (ESP-12E Module) hoặc đúng loại ESP8266 đang dùng.
+2. Chọn đúng cổng COM tại Tools > Port.
+3. Nhấn Upload để nạp chương trình.
+4. Sau khi nạp xong, mở Serial Monitor và chọn tốc độ 115200 baud để kiểm tra.
+
+Kết quả đúng trên Serial Monitor cần cho thấy:
+
+- ESP8266 kết nối Wi-Fi thành công.
+- ESP8266 kết nối MQTT Broker thành công.
+- Dữ liệu nhiệt độ, độ ẩm và ánh sáng được publish theo chu kỳ.
+
+Sau khi firmware đã được nạp thành công, những lần chạy sau chỉ cần cắm USB
+hoặc cấp nguồn cho ESP8266. Có thể đóng Arduino IDE; chương trình vẫn tiếp tục
+chạy trên vi điều khiển.
+
+============================================================
+4. KHỞI ĐỘNG MQTT BROKER
+============================================================
+
+Cách 1 - chạy Mosquitto trực tiếp để theo dõi log:
+
+& "C:\Program Files\mosquitto\mosquitto.exe" -c "C:\Program Files\mosquitto\mosquitto.conf" -v
+
+Giữ nguyên cửa sổ PowerShell này trong suốt thời gian chạy hệ thống.
+
+Cách 2 - nếu Mosquitto đã được cài dưới dạng Windows Service:
+
+Start-Service mosquitto
+Get-Service mosquitto
+
+Nếu lệnh Start-Service báo thiếu quyền, mở PowerShell bằng quyền Administrator.
+
+Kiểm tra port MQTT 11226 đã lắng nghe:
+
+Test-NetConnection 127.0.0.1 -Port 11226
+
+Kết quả đúng cần có:
+
+TcpTestSucceeded : True
+
+Có thể mở thêm một cửa sổ PowerShell để theo dõi toàn bộ topic của node01:
+
+& "C:\Program Files\mosquitto\mosquitto_sub.exe" -h 127.0.0.1 -p 11226 -u "toan" -P "toan" -t "iot/node01/#" -v
+
+============================================================
+5. CẤU HÌNH BACKEND - CHỈ CẦN LÀM LẦN ĐẦU
+============================================================
+
+Mở cửa sổ PowerShell thứ hai:
+
+Set-Location "D:\IoTMonitoring\iot-monitoring-project\backend"
+
+Tạo file .env từ file mẫu nếu file .env chưa tồn tại:
+
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+
+Mở file cấu hình:
+
+notepad .env
+
+Kiểm tra hoặc cập nhật các giá trị sau:
+
+PORT=3000
+DB_PATH=./data/iot-monitoring.sqlite
+MQTT_HOST=127.0.0.1
+MQTT_PORT=11226
+MQTT_USERNAME=<MQTT_USERNAME>
+MQTT_PASSWORD=<MQTT_PASSWORD>
+MQTT_PROTOCOL=mqtt
+CORS_ORIGIN=http://localhost:5173
+COMMAND_TIMEOUT_MS=15000
+JWT_SECRET=<CHUOI_BI_MAT_DAI_VA_NGAU_NHIEN>
+JWT_EXPIRES_IN=2h
+DEFAULT_USER_PASSWORD=123456
+
+Có thể tạo một JWT_SECRET ngẫu nhiên bằng lệnh:
+
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+
+Sao chép kết quả của lệnh trên và đặt vào JWT_SECRET. Không chia sẻ hoặc đưa
+file .env lên GitHub.
+
+Cài đặt thư viện backend:
+
+npm install
+
+Lệnh npm install chỉ bắt buộc ở lần chạy đầu tiên hoặc khi package.json thay đổi.
+
+============================================================
+6. KHỞI ĐỘNG BACKEND
+============================================================
+
+Trong cửa sổ PowerShell backend:
+
+Set-Location "D:\IoTMonitoring\iot-monitoring-project\backend"
+npm start
+
+Khi chạy đúng, terminal sẽ hiển thị các thông báo tương tự:
+
+Backend listening at http://localhost:3000
+SQLite database: ./data/iot-monitoring.sqlite
+MQTT connected: mqtt://127.0.0.1:11226
+Subscribed to sensor and device status topics.
+
+Giữ nguyên cửa sổ backend trong suốt thời gian sử dụng hệ thống.
+
+Kiểm tra trạng thái backend bằng một cửa sổ PowerShell khác:
+
+Invoke-RestMethod "http://localhost:3000/api/health" | ConvertTo-Json
+
+Kết quả mong đợi:
+
+- ok bằng true
+- mqttConnected bằng true
+
+Nếu mqttConnected bằng false, kiểm tra lại Mosquitto, port 11226, username và
+password MQTT trong backend\.env.
+
+============================================================
+7. CẤU HÌNH VÀ KHỞI ĐỘNG FRONTEND
+============================================================
+
+Mở cửa sổ PowerShell thứ ba:
+
+Set-Location "D:\IoTMonitoring\iot-monitoring-project\frontend"
+
+Cài đặt thư viện frontend ở lần chạy đầu tiên:
+
+npm install
+
+Khởi động frontend:
+
+npm run dev
+
+Khi chạy đúng, Vite sẽ hiển thị địa chỉ:
+
+http://localhost:5173/
+
+Mở trình duyệt tại địa chỉ trên. Tài khoản đăng nhập mặc định:
+
+Username: student
+Password: 123456
+
+Lưu ý: DEFAULT_USER_PASSWORD chỉ được dùng để tạo mật khẩu băm khi tài khoản
+student chưa có password_hash. Thay đổi giá trị này sau khi cơ sở dữ liệu đã
+được khởi tạo sẽ không tự động đổi mật khẩu hiện tại trong database.
+
+============================================================
+8. KIỂM TRA ĐĂNG NHẬP VÀ TOKEN BẰNG POWERSHELL
+============================================================
+
+Gửi yêu cầu đăng nhập:
+
+$loginBody = @{ username = "student"; password = "123456" } | ConvertTo-Json
+$login = Invoke-RestMethod "http://localhost:3000/api/auth/login" -Method Post -ContentType "application/json" -Body $loginBody
+$token = $login.accessToken
+$login.user | ConvertTo-Json
+
+Gọi API yêu cầu xác thực:
+
+$headers = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod "http://localhost:3000/api/auth/me" -Headers $headers | ConvertTo-Json
+Invoke-RestMethod "http://localhost:3000/api/sensors/latest" -Headers $headers | ConvertTo-Json
+Invoke-RestMethod "http://localhost:3000/api/device-history?page=1&pageSize=10" -Headers $headers | ConvertTo-Json -Depth 5
+
+Nếu gọi API được bảo vệ mà không có token, backend phải trả HTTP 401:
+
+Invoke-RestMethod "http://localhost:3000/api/sensors/latest"
+
+============================================================
+9. KIỂM TRA MQTT BẰNG DỮ LIỆU MÔ PHỎNG
+============================================================
+
+Chỉ sử dụng phần này khi muốn kiểm thử backend mà chưa bật ESP8266.
+
+Publish một bản tin cảm biến mô phỏng:
+
+& "C:\Program Files\mosquitto\mosquitto_pub.exe" -h 127.0.0.1 -p 11226 -u "<MQTT_USERNAME>" -P "<MQTT_PASSWORD>" -t "iot/node01/sensors" -m '{"temperature":28.5,"humidity":56,"light":878}'
+
+Sau đó gọi lại API dữ liệu mới nhất bằng token đã lấy ở bước 8:
+
+Invoke-RestMethod "http://localhost:3000/api/sensors/latest" -Headers $headers | ConvertTo-Json
+
+Kết quả cần chứa các giá trị vừa publish.
+
+============================================================
+10. THỨ TỰ CHẠY NHANH MỖI LẦN SỬ DỤNG
+============================================================
+
+Cửa sổ 1 - MQTT Broker:
+
+& "C:\Program Files\mosquitto\mosquitto.exe" -c "C:\Program Files\mosquitto\mosquitto.conf" -v
+
+Cửa sổ 2 - Backend:
+
+Set-Location "D:\IoTMonitoring\iot-monitoring-project\backend"
+npm start
+
+Cửa sổ 3 - Frontend:
+
+Set-Location "D:\IoTMonitoring\iot-monitoring-project\frontend"
+npm run dev
+
+Sau đó:
+
+1. Cấp nguồn cho ESP8266.
+2. Chờ ESP8266 kết nối Wi-Fi và MQTT Broker.
+3. Mở http://localhost:5173/.
+4. Đăng nhập bằng tài khoản student.
+5. Kiểm tra Dashboard hiển thị MQTT Connected và dữ liệu cảm biến.
+
+============================================================
+11. DỪNG HỆ THỐNG
+============================================================
+
+Tại cửa sổ frontend và backend, nhấn:
+
+Ctrl + C
+
+Nếu Mosquitto đang chạy trực tiếp, nhấn Ctrl + C tại cửa sổ Mosquitto.
+
+Nếu Mosquitto chạy dưới dạng Windows Service, có thể dừng bằng PowerShell
+Administrator:
+
+Stop-Service mosquitto
+
+============================================================
+12. XỬ LÝ NHANH MỘT SỐ LỖI
+============================================================
+
+Lỗi ECONNREFUSED 127.0.0.1:11226:
+
+- Mosquitto chưa chạy.
+- Mosquitto đang sử dụng port khác.
+- Kiểm tra bằng: Test-NetConnection 127.0.0.1 -Port 11226
+
+Backend báo MQTT authentication error hoặc Not authorized:
+
+- MQTT_USERNAME hoặc MQTT_PASSWORD trong backend\.env không đúng.
+- Tài khoản trong password_file không trùng với backend và ESP8266.
+
+Frontend không truy cập được backend:
+
+- Kiểm tra backend đang chạy ở port 3000.
+- Kiểm tra frontend đang chạy ở port 5173.
+- Kiểm tra CORS_ORIGIN=http://localhost:5173 trong backend\.env.
+
+Đăng nhập thất bại:
+
+- Kiểm tra username student và mật khẩu hiện tại.
+- Kiểm tra bảng users đã có password_hash.
+- Khởi động lại backend sau khi thay đổi file .env.
+
+API trả HTTP 401:
+
+- Chưa đăng nhập hoặc chưa gửi header Authorization.
+- Token đã hết hạn; đăng nhập lại để nhận token mới.
+
+Dashboard hiển thị MQTT Disconnected:
+
+- Kiểm tra Mosquitto đang chạy.
+- Kiểm tra terminal backend có dòng MQTT connected.
+- Kiểm tra port và thông tin đăng nhập MQTT.
+

@@ -1,0 +1,472 @@
+KẾT QUẢ TRIỂN KHAI VÀ KIỂM THỬ HỆ THỐNG
+
+Kết quả triển khai phần cứng
+
+Mô hình và kết nối các thành phần
+
+Hệ thống sử dụng bo mạch NodeMCU ESP8266 làm bộ điều khiển trung tâm, thực hiện thu thập dữ liệu cảm biến, kết nối mạng Wi-Fi, trao đổi dữ liệu với MQTT Broker và điều khiển các thiết bị chấp hành.
+
+Khối cảm biến của hệ thống gồm cảm biến DHT11 và cảm biến ánh sáng LDR. DHT11 được sử dụng để thu thập đồng thời hai thông số nhiệt độ và độ ẩm. Chân DATA của DHT11 được kết nối với chân D1 của ESP8266, tương ứng GPIO5. Dữ liệu từ DHT11 được truyền dưới dạng tín hiệu số và được chương trình đọc thông qua thư viện DHT.
+
+Cảm biến ánh sáng LDR sử dụng ngõ ra analog AO và được kết nối với chân A0 của ESP8266. Giá trị ánh sáng thu được trong hệ thống là giá trị ADC thô, chưa được quy đổi sang đơn vị lux. Backend vì vậy lưu giá trị ánh sáng với đơn vị ADC để phản ánh đúng dữ liệu thực tế nhận được từ phần cứng.
+
+Khối chấp hành gồm hai LED được sử dụng để mô phỏng hai thiết bị là đèn và quạt. LED mô phỏng đèn được điều khiển thông qua chân D5, tương ứng GPIO14. LED mô phỏng quạt được điều khiển thông qua chân D6, tương ứng GPIO12. Mỗi LED được mắc nối tiếp với một điện trở hạn dòng trước khi nối về GND nhằm bảo vệ LED và chân GPIO của ESP8266.
+
+Các cảm biến và LED sử dụng chung GND với ESP8266. DHT11 và module LDR được cấp nguồn từ chân 3V3 của ESP8266. Hai LED chấp hành không cần nối trực tiếp với chân 3V3 mà nhận mức điện áp điều khiển trực tiếp từ D5 và D6.
+
+Sau khi được cấp nguồn, ESP8266 kết nối vào mạng Wi-Fi đã cấu hình, sau đó thiết lập kết nối tới Mosquitto MQTT Broker bằng địa chỉ IP, port, username và password tương ứng. Khi kết nối thành công, ESP8266 thực hiện gửi dữ liệu cảm biến theo chu kỳ và đăng ký nhận các topic điều khiển thiết bị.
+
+[Chèn hình – Mạch phần cứng hoàn chỉnh]
+
+Cách chụp ảnh: Đặt breadboard trên mặt phẳng sáng, chụp từ phía trên hoặc hơi chếch khoảng 30–45 độ. Ảnh phải nhìn rõ NodeMCU ESP8266, DHT11, module LDR, hai LED, hai điện trở và các dây nối. Nên cấp nguồn cho ESP8266 khi chụp để thể hiện mô hình đang hoạt động. Nếu dây nối che khuất tên chân D1, D5, D6 hoặc A0 thì chụp thêm một ảnh cận cảnh. Không cần đưa màn hình máy tính vào ảnh này.
+
+Chú thích hình: Mạch phần cứng sau khi lắp ráp và cấp nguồn.
+
+Kết quả hoạt động của ESP8266
+
+Sau khi chương trình được nạp vào ESP8266, thiết bị thực hiện kết nối Wi-Fi và MQTT Broker. Chương trình đọc nhiệt độ, độ ẩm và giá trị ánh sáng sau mỗi 5 giây, sau đó đóng gói dữ liệu dưới dạng JSON và công bố lên topic:
+
+iot/node01/sensors
+
+Một bản tin cảm biến có dạng:
+
+{
+  "temperature": 28.5,
+  "humidity": 56,
+  "light": 878
+}
+
+ESP8266 đồng thời đăng ký nhận các topic:
+
+iot/node01/light/action
+
+iot/node01/fan/action
+
+iot/node01/all/action
+
+Hai topic đầu được sử dụng để điều khiển riêng đèn hoặc quạt. Topic còn lại cho phép bật hoặc tắt đồng thời cả hai thiết bị.
+
+Sau khi thực hiện một lệnh điều khiển, ESP8266 gửi kết quả xử lý về các topic trạng thái tương ứng:
+
+iot/node01/light/status
+
+iot/node01/fan/status
+
+iot/node01/all/status
+
+Payload SUCCESS được gửi khi lệnh hợp lệ đã được xử lý. Với payload không hợp lệ, thiết bị trả về FAILED.
+
+[Chèn hình – Serial Monitor của ESP8266]
+
+Cách chụp ảnh: Mở Arduino IDE và Serial Monitor ở tốc độ 115200 baud. Nên chụp khi màn hình đồng thời hiển thị địa chỉ IP ESP8266, thông báo kết nối MQTT thành công và ít nhất một dòng dữ liệu cảm biến được publish. Nếu muốn minh họa đầy đủ hơn, gửi một lệnh ON trước khi chụp để Serial Monitor xuất hiện thêm topic nhận được, payload ON và thông báo bật thiết bị thành công. Không để mật khẩu Wi-Fi hoặc mật khẩu MQTT xuất hiện trong ảnh.
+
+Chú thích hình: Kết quả kết nối MQTT, gửi dữ liệu cảm biến và xử lý lệnh trên ESP8266.
+
+Kết quả triển khai phần mềm
+
+Cấu trúc chương trình
+
+Phần mềm của hệ thống được xây dựng theo mô hình tách biệt giữa frontend và backend.
+
+Frontend sử dụng React và Vite để xây dựng giao diện người dùng. Các thành phần chính gồm Login, Dashboard, Data Sensor, Action History và Profile. Frontend thực hiện gọi REST API kèm JSON Web Token (JWT) để lấy dữ liệu từ backend và sử dụng Socket.IO Client có xác thực token để nhận các thay đổi dữ liệu theo thời gian thực.
+
+Backend sử dụng Node.js kết hợp Express để xây dựng REST API. Backend triển khai chức năng đăng nhập, băm mật khẩu bằng bcrypt và cấp JWT để xác thực các API cũng như kết nối Socket.IO. Backend đồng thời đóng vai trò MQTT Client, kết nối đến Mosquitto Broker để nhận dữ liệu cảm biến và gửi lệnh điều khiển tới ESP8266.
+
+SQLite được sử dụng làm hệ quản trị cơ sở dữ liệu. Backend chịu trách nhiệm chuyển đổi dữ liệu MQTT thành các bản ghi trong SQLite và cung cấp lại dữ liệu cho frontend thông qua REST API.
+
+Cấu trúc chương trình được tổ chức thành hai thư mục chính frontend và backend. Trong frontend, các trang chức năng nằm trong thư mục src/pages, các thao tác API được tách tại api.js, còn socket.js đảm nhiệm tạo kết nối Socket.IO kèm token. Backend có server.js đảm nhiệm Express, MQTT và Socket.IO; db.js đảm nhiệm khởi tạo và truy cập cơ sở dữ liệu; auth.js đảm nhiệm băm mật khẩu, tạo và kiểm tra JWT.
+
+[Chèn hình – Cấu trúc thư mục project]
+
+Cách chụp ảnh: Mở project bằng Visual Studio Code. Thu gọn các thư mục node_modules để ảnh không quá dài. Mở cây thư mục để nhìn thấy rõ frontend, backend, src, pages, App.jsx, api.js, socket.js, server.js, auth.js và db.js. Không cần mở nội dung code, mục tiêu của hình là thể hiện cách tổ chức project.
+
+Chú thích hình: Cấu trúc thư mục mã nguồn của hệ thống IoT Monitoring.
+
+Kết nối backend với MQTT Broker
+
+Mosquitto được sử dụng làm MQTT Broker trung gian giữa ESP8266 và backend. Backend kết nối tới Broker bằng giao thức MQTT, sử dụng port đã cấu hình và thông tin xác thực username/password.
+
+Sau khi kết nối thành công, backend đăng ký nhận topic dữ liệu cảm biến và các topic phản hồi trạng thái thiết bị. Kết quả thực tế khi khởi động backend cho thấy chương trình kết nối thành công với Broker và xuất hiện thông báo:
+
+MQTT connected
+
+Subscribed to sensor and device status topics
+
+Nhờ kiến trúc này, frontend không cần kết nối trực tiếp tới MQTT Broker. Mọi thao tác trao đổi với phần cứng đều được thực hiện thông qua backend.
+
+[Chèn hình – Backend kết nối MQTT Broker]
+
+Cách chụp ảnh: Mở cửa sổ PowerShell đang chạy npm start trong thư mục backend. Chụp phần terminal có các dòng Backend listening, địa chỉ SQLite nếu có, MQTT connected và Subscribed to sensor and device status topics. Không cần chụp toàn bộ cửa sổ terminal; ưu tiên phần chứa các thông báo thành công.
+
+Chú thích hình: Backend kết nối thành công tới MQTT Broker.
+
+Tiếp nhận và xử lý dữ liệu cảm biến
+
+ESP8266 gửi dữ liệu cảm biến dưới dạng JSON lên topic iot/node01/sensors. Backend đăng ký nhận topic này và chuyển payload MQTT thành đối tượng dữ liệu gồm ba trường temperature, humidity và light.
+
+Backend kiểm tra cả ba giá trị có phải dữ liệu số hợp lệ hay không trước khi ghi vào cơ sở dữ liệu. Một lần ESP8266 gửi dữ liệu sẽ tạo ba bản ghi tương ứng với nhiệt độ, độ ẩm và ánh sáng.
+
+Nhiệt độ được lưu với đơn vị °C, độ ẩm được lưu với đơn vị %, còn giá trị LDR được lưu với đơn vị ADC. Thời gian nhận dữ liệu được backend ghi vào trường recorded_at.
+
+Sau khi lưu dữ liệu, backend phát sự kiện sensor:update thông qua Socket.IO. Đồng thời dữ liệu phục vụ biểu đồ cũng được cập nhật bằng sự kiện chart:update. Kết nối Socket.IO chỉ được chấp nhận khi client cung cấp JWT hợp lệ. Nhờ đó người dùng đã đăng nhập có thể nhận dữ liệu mới mà không cần tải lại trang.
+
+Lưu trữ dữ liệu bằng SQLite
+
+Cơ sở dữ liệu SQLite của hệ thống gồm các bảng chính users, nodes, sensors, sensor_data, devices và device_history. Bảng users lưu thông tin tài khoản và trường password_hash chứa mật khẩu đã được băm bằng bcrypt; hệ thống không lưu mật khẩu ở dạng văn bản rõ.
+
+Bảng nodes lưu thông tin NodeMCU trong hệ thống. Bảng sensors mô tả các cảm biến vật lý được gắn với NodeMCU. DHT11 được lưu như một cảm biến vật lý nhưng tạo ra hai loại dữ liệu là temperature và humidity; LDR tạo ra dữ liệu light.
+
+Bảng sensor_data lưu từng giá trị đo cùng loại dữ liệu, đơn vị và thời gian ghi nhận. Cách tổ chức này cho phép trang Data Sensor hiển thị nhiệt độ, độ ẩm và ánh sáng thành các dòng riêng biệt nhưng vẫn phản ánh đúng DHT11 là một cảm biến vật lý.
+
+Bảng devices lưu hai thiết bị chấp hành là Đèn và Quạt, cùng trạng thái hiện tại ON hoặc OFF.
+
+Bảng device_history lưu lịch sử điều khiển, gồm thiết bị, người thực hiện, thao tác ON/OFF, trạng thái xử lý PENDING/SUCCESS/FAILED và thời gian thực hiện. Trường user_id được lấy từ danh tính trong JWT thay vì gắn cứng một tài khoản.
+
+Kết quả kiểm thử REST API bằng Postman
+
+Môi trường và phương pháp kiểm thử
+
+Postman được sử dụng để kiểm thử trực tiếp các REST API do backend cung cấp tại địa chỉ:
+
+http://localhost:3000
+
+Việc kiểm thử API được thực hiện trước khi đánh giá giao diện frontend. Cách này giúp xác định backend có xử lý và trả dữ liệu đúng hay không mà không phụ thuộc vào React.
+
+Các request được tổ chức trong collection IoT Monitoring API. Khi kiểm thử, cần quan sát đồng thời phương thức HTTP, URL, tham số hoặc Body, mã trạng thái HTTP và nội dung JSON response. Collection được cấu hình để tự động lưu access token sau khi đăng nhập và gửi token trong header Authorization của các request cần xác thực.
+
+Kiểm thử chức năng đăng nhập và xác thực token
+
+API đăng nhập:
+
+POST /api/auth/login
+
+nhận username và password trong Body dạng JSON. Backend kiểm tra tài khoản, so sánh mật khẩu với password_hash bằng bcrypt và trả về accessToken nếu thông tin hợp lệ. Token có thời hạn hai giờ và được sử dụng theo chuẩn Bearer Token:
+
+Authorization: Bearer <accessToken>
+
+Trong collection Postman, script của request Login tự động lưu accessToken vào biến collection. Ngoại trừ /api/health và /api/auth/login, các REST API còn lại đều yêu cầu token hợp lệ. Request thiếu token, token sai hoặc token hết hạn nhận phản hồi HTTP 401 Unauthorized.
+
+[Chèn hình – Postman kiểm thử đăng nhập và JWT]
+
+Cách chụp ảnh: Trong Postman chọn request Login, để tab Body hiển thị username và che hoặc không làm lộ mật khẩu khi chụp. Ảnh cần nhìn rõ phương thức POST, URL /api/auth/login, trạng thái 200 OK và response có accessToken cùng thông tin user. Có thể chụp thêm một request API không gửi token trả về 401 để minh chứng cơ chế bảo vệ API.
+
+Chú thích hình: Kết quả đăng nhập và cấp JWT cho người dùng hợp lệ.
+
+Kiểm thử trạng thái backend
+
+API đầu tiên được sử dụng là:
+
+GET /api/health
+
+Request này dùng để kiểm tra backend có đang hoạt động và có kết nối tới MQTT Broker hay không.
+
+Kết quả kiểm thử thực tế trả về HTTP 200 OK, trong đó ok có giá trị true, tên service là iot-monitoring-backend và mqttConnected có giá trị true.
+
+Kết quả này xác nhận REST API hoạt động bình thường và backend đang duy trì kết nối với MQTT Broker.
+
+[Chèn hình – Postman kiểm thử API Health]
+
+Cách chụp ảnh: Trong Postman chọn request Health. Ảnh phải nhìn rõ phương thức GET, URL http://localhost:3000/api/health, trạng thái 200 OK và JSON response phía dưới. Đặc biệt phải nhìn thấy "mqttConnected": true. Đây là một trong những ảnh quan trọng để chứng minh backend và MQTT đã được tích hợp.
+
+Chú thích hình: Kết quả kiểm thử trạng thái backend và kết nối MQTT bằng Postman.
+
+Kiểm thử dữ liệu cảm biến mới nhất
+
+API:
+
+GET /api/sensors/latest
+
+được sử dụng để lấy bộ dữ liệu cảm biến mới nhất đã được lưu trong SQLite.
+
+Trong lần kiểm thử thực tế, API trả về HTTP 200 OK với dữ liệu:
+
+{
+  "temperature": 28.5,
+  "humidity": 56,
+  "light": 878,
+  "recorded_at": "2026-10-30 00:57:27"
+}
+
+Kết quả cho thấy dữ liệu do ESP8266 gửi qua MQTT đã được backend tiếp nhận, lưu trữ và có thể truy xuất lại qua REST API.
+
+[Chèn hình – Postman dữ liệu cảm biến mới nhất]
+
+Cách chụp ảnh: Mở request Latest sensor data. Ảnh cần thấy đầy đủ phương thức GET, URL /api/sensors/latest, 200 OK và JSON gồm đủ temperature, humidity, light, recorded_at. Nên bật ESP8266 trong khi chụp để dữ liệu là dữ liệu thực tại thời điểm kiểm thử.
+
+Chú thích hình: Kết quả kiểm thử API lấy dữ liệu cảm biến mới nhất.
+
+Kiểm thử API dữ liệu biểu đồ
+
+API:
+
+GET /api/sensors/chart?limit=30
+
+được sử dụng để lấy tập dữ liệu phục vụ Chart.js trên Dashboard.
+
+Backend nhóm các giá trị nhiệt độ, độ ẩm và ánh sáng theo thời điểm đo rồi trả về các mảng labels, temperature, humidity và light. Tham số limit xác định số thời điểm đo gần nhất được lấy ra.
+
+Kết quả kiểm thử cho thấy API trả dữ liệu thành công và có thể sử dụng trực tiếp để xây dựng biểu đồ trên frontend.
+
+[Chèn hình – Postman kiểm thử API dữ liệu biểu đồ]
+
+Cách chụp ảnh: Chọn request Sensor chart data. Đảm bảo URL có ?limit=30. Phần response nên cuộn về đầu để nhìn thấy các trường labels, temperature, humidity, light. Không cần hiển thị toàn bộ 30 giá trị trong ảnh, chỉ cần đủ để chứng minh mỗi trường có nhiều phần tử.
+
+Chú thích hình: Kết quả kiểm thử API lấy dữ liệu cho biểu đồ cảm biến.
+
+Kiểm thử danh sách và tìm kiếm dữ liệu cảm biến
+
+API:
+
+GET /api/sensors
+
+được sử dụng để truy xuất danh sách dữ liệu cảm biến đã lưu.
+
+Kết quả trả về gồm items, total, page, pageSize và totalPages. Mỗi phần tử trong items chứa tên cảm biến, loại dữ liệu, giá trị, đơn vị và thời gian ghi nhận. Backend hỗ trợ phân trang bằng các tham số page, pageSize và lọc theo loại dữ liệu, giá trị, thời gian thông qua type, value, time. Mỗi lần frontend chỉ nhận tối đa 10, 20 hoặc 50 bản ghi thay vì tải toàn bộ dữ liệu.
+
+Ví dụ, để lấy dữ liệu nhiệt độ có thể sử dụng:
+
+GET /api/sensors?type=temperature&page=1&pageSize=10
+
+Để tìm đúng một giá trị nhiệt độ có thể sử dụng:
+
+GET /api/sensors?type=temperature&value=28.5
+
+Đối với thời gian, tham số time có thể sử dụng chuỗi thời gian theo định dạng phù hợp với dữ liệu lưu trong SQLite.
+
+Chức năng này được sử dụng làm cơ sở cho phần tìm kiếm trên trang Data Sensor của frontend.
+
+[Chèn hình – Postman kiểm thử tìm kiếm dữ liệu cảm biến]
+
+Cách chụp ảnh: Trong Postman mở request tìm kiếm nhiệt độ. Nên sử dụng một giá trị đang thực sự tồn tại trong dữ liệu, ví dụ 28.5 nếu cảm biến đang trả giá trị này. Ảnh phải nhìn rõ query parameter và response chứa các bản ghi tương ứng. Có thể chụp thêm một hình lọc theo thời gian nếu giảng viên yêu cầu minh chứng từng loại tìm kiếm.
+
+Chú thích hình: Kết quả kiểm thử chức năng tra cứu dữ liệu cảm biến theo điều kiện.
+
+Kiểm thử API trạng thái thiết bị
+
+API:
+
+GET /api/devices
+
+được sử dụng để lấy danh sách các thiết bị chấp hành và trạng thái hiện tại của chúng.
+
+Hệ thống hiện có hai thiết bị gồm Đèn và Quạt. Mỗi thiết bị có mã thiết bị, loại thiết bị, topic MQTT và trạng thái ON hoặc OFF.
+
+Kết quả từ API được frontend sử dụng để xác định trạng thái nút điều khiển trên Dashboard.
+
+[Chèn hình – Postman lấy trạng thái thiết bị]
+
+Cách chụp ảnh: Mở request Get devices và nhấn Send. Ảnh phải nhìn thấy 200 OK và hai object tương ứng Đèn và Quạt. Ưu tiên để phần status của cả hai thiết bị nằm trong vùng nhìn thấy của ảnh.
+
+Chú thích hình: Kết quả kiểm thử API lấy trạng thái Đèn và Quạt.
+
+Kiểm thử API điều khiển thiết bị
+
+Để điều khiển riêng từng thiết bị, frontend hoặc Postman gửi request:
+
+POST /api/devices/{id}/control
+
+Body được gửi dưới dạng JSON:
+
+{
+  "action": "ON"
+}
+
+hoặc:
+
+{
+  "action": "OFF"
+}
+
+Backend kiểm tra action có hợp lệ hay không, kiểm tra kết nối MQTT và đọc trạng thái hiện tại của thiết bị trong database.
+
+Nếu thiết bị đã ở đúng trạng thái yêu cầu, backend không cần gửi lại lệnh MQTT.
+
+Nếu trạng thái cần thay đổi, backend tạo một bản ghi device_history với trạng thái ban đầu là PENDING, sau đó publish lệnh ON hoặc OFF lên topic MQTT tương ứng.
+
+Khi ESP8266 nhận lệnh, thiết bị thực hiện thay đổi mức logic tại chân GPIO và gửi phản hồi SUCCESS về topic status. Backend nhận phản hồi và cập nhật trạng thái thiết bị cũng như lịch sử thành SUCCESS.
+
+Nếu không nhận được phản hồi trong khoảng thời gian quy định, bản ghi được chuyển thành FAILED.
+
+Hệ thống đồng thời hỗ trợ điều khiển cả hai thiết bị bằng:
+
+POST /api/devices/control/all
+
+với Body ON hoặc OFF. Backend khi đó publish lệnh lên topic iot/node01/all/action.
+
+[Chèn hình – Postman gửi lệnh điều khiển thiết bị]
+
+Cách chụp ảnh: Chọn request Turn light ON hoặc một request điều khiển đã chạy thành công. Ở tab Body chọn raw và JSON; để phần {"action":"ON"} xuất hiện rõ. Sau khi Send, ảnh cần chứa cả HTTP status và response của backend. Nên bố trí mạch ESP8266 bên cạnh máy tính để ngay sau đó kiểm tra LED thực sự sáng. Nếu muốn minh chứng mạnh hơn, chụp thêm một ảnh riêng phần cứng khi LED đang sáng.
+
+Chú thích hình: Kết quả gửi lệnh điều khiển Đèn thông qua REST API.
+
+Kiểm thử lịch sử điều khiển
+
+API:
+
+GET /api/device-history?page=1&pageSize=10
+
+được sử dụng để truy xuất lịch sử các thao tác điều khiển theo từng trang.
+
+Mỗi bản ghi gồm mã thiết bị, tên thiết bị, thao tác ON/OFF, trạng thái xử lý, người thực hiện và thời gian.
+
+Sau khi gửi một request điều khiển, có thể gọi API lịch sử để kiểm tra bản ghi tương ứng đã chuyển từ PENDING sang SUCCESS hay FAILED.
+
+Backend cũng hỗ trợ lọc lịch sử theo thiết bị, action, trạng thái và thời gian. Kết quả trả về gồm items, total, page, pageSize và totalPages; truy vấn SQLite sử dụng LIMIT/OFFSET nên không tải toàn bộ lịch sử khi số bản ghi tăng lớn.
+
+[Chèn hình – Postman kiểm thử lịch sử điều khiển]
+
+Cách chụp ảnh: Trước tiên gửi thành công một lệnh ON hoặc OFF. Sau đó ngay lập tức mở request Device history và Send. Trong response tìm bản ghi mới nhất có action vừa gửi và status SUCCESS. Ảnh nên nhìn rõ tên thiết bị, action, status và time.
+
+Chú thích hình: Kết quả kiểm thử API lịch sử điều khiển thiết bị.
+
+Kết quả xây dựng giao diện ứng dụng Web
+
+Giao diện đăng nhập
+
+Khi chưa được xác thực, hệ thống hiển thị trang Login gồm trường username, password và nút Đăng nhập. Frontend gửi thông tin tới API /api/auth/login, lưu JWT trong sessionStorage khi đăng nhập thành công và tự động gắn token vào các request tiếp theo.
+
+Nếu token không hợp lệ hoặc hết hạn, frontend xóa thông tin phiên và đưa người dùng trở lại trang Login. Sidebar hiển thị người dùng hiện tại và cung cấp nút Đăng xuất.
+
+[Chèn hình – Giao diện đăng nhập]
+
+Cách chụp ảnh: Mở ứng dụng khi chưa đăng nhập. Ảnh cần nhìn rõ tên hệ thống, trường Username, Password và nút Đăng nhập; không để lộ mật khẩu thật. Có thể chụp thêm thông báo khi nhập sai thông tin để minh chứng xử lý lỗi.
+
+Chú thích hình: Giao diện đăng nhập của hệ thống IoT Monitoring.
+
+Giao diện Dashboard
+
+Dashboard là màn hình giám sát chính của hệ thống. Trang này hiển thị các thông số nhiệt độ, độ ẩm và ánh sáng mới nhất nhận được từ backend.
+
+Sau khi đăng nhập, dữ liệu ban đầu được lấy thông qua REST API kèm JWT. Khi trang được mở, Socket.IO sử dụng cùng token để xác thực kết nối, nhận dữ liệu mới và cập nhật giao diện mà không yêu cầu người dùng tải lại trang.
+
+Dashboard đồng thời cung cấp khu vực điều khiển Đèn và Quạt. Khi người dùng thực hiện thao tác điều khiển, frontend gửi request HTTP tới backend. Backend mới là thành phần thực hiện giao tiếp MQTT với ESP8266.
+
+Cách tổ chức này giúp frontend không cần chứa tài khoản MQTT và không giao tiếp trực tiếp với phần cứng.
+
+Biểu đồ trên Dashboard sử dụng dữ liệu lịch sử cảm biến để thể hiện xu hướng thay đổi theo thời gian.
+
+[Chèn hình – Dashboard hoạt động với dữ liệu thực]
+
+Cách chụp ảnh: Bật ESP8266 và để hệ thống chạy ít nhất vài phút để biểu đồ có nhiều điểm dữ liệu. Mở Dashboard toàn màn hình. Ảnh nên nhìn thấy đồng thời ba giá trị cảm biến, biểu đồ và khu vực điều khiển Đèn/Quạt. Tránh chụp khi dữ liệu đang rỗng. Nếu có trạng thái MQTT hoặc thiết bị trên giao diện thì để phần đó xuất hiện trong ảnh.
+
+Chú thích hình: Giao diện Dashboard giám sát dữ liệu và điều khiển thiết bị.
+
+Giao diện Data Sensor
+
+Trang Data Sensor được sử dụng để hiển thị dữ liệu cảm biến đã lưu trong SQLite.
+
+Mỗi hàng dữ liệu thể hiện tên cảm biến, giá trị, đơn vị và thời gian ghi nhận. Nhiệt độ có đơn vị °C, độ ẩm có đơn vị %, ánh sáng có đơn vị ADC.
+
+Dữ liệu được ESP8266 gửi theo chu kỳ 5 giây nên số lượng bản ghi tăng liên tục trong quá trình hệ thống hoạt động. Trang Data Sensor sử dụng phân trang phía server để mỗi request chỉ lấy 10, 20 hoặc 50 dòng. Cụm nút phân trang chỉ hiển thị trang đầu, các trang gần trang hiện tại, trang cuối và dấu “…”, nhờ đó không bị tràn bố cục khi tổng số trang tăng lên hàng trăm.
+
+Trang này đồng thời cung cấp chức năng tra cứu theo giá trị cảm biến và thời gian. Khi người dùng gửi điều kiện tìm kiếm, frontend truyền các tham số phù hợp tới API /api/sensors.
+
+[Chèn hình – Data Sensor]
+
+Cách chụp ảnh: Mở trang Data Sensor và chọn hiển thị 10 dòng/trang. Ảnh nên thấy rõ bảng dữ liệu gồm nhiệt độ, độ ẩm và ánh sáng, phần Recorded Time và cụm nút phân trang rút gọn ở cuối bảng. Có thể chọn một trang ở giữa để dấu “…” xuất hiện hoặc thực hiện một phép tìm kiếm trước khi chụp nhằm minh chứng bộ lọc đang hoạt động.
+
+Chú thích hình: Giao diện Data Sensor hiển thị và tra cứu dữ liệu cảm biến.
+
+Giao diện Action History
+
+Trang Action History được sử dụng để theo dõi các thao tác điều khiển thiết bị.
+
+Mỗi bản ghi thể hiện thiết bị được điều khiển, thao tác ON/OFF, trạng thái xử lý, người thực hiện và thời gian thực hiện.
+
+Trang này có vai trò quan trọng trong việc kiểm tra kết quả của thao tác trên Dashboard. Khi người dùng bật hoặc tắt thiết bị, một bản ghi mới được tạo trong database. Sau khi ESP8266 phản hồi, trạng thái của bản ghi được cập nhật thành SUCCESS hoặc FAILED.
+
+Nhờ đó người dùng có thể phân biệt giữa việc backend đã tiếp nhận lệnh và việc phần cứng đã thực sự phản hồi. Trang Action History cũng phân trang, lọc trực tiếp ở backend và sử dụng cụm số trang rút gọn, vì vậy vẫn hoạt động ổn định khi lịch sử có hàng trăm trang.
+
+[Chèn hình – Action History]
+
+Cách chụp ảnh: Thực hiện trước một số thao tác ON/OFF với Đèn và Quạt để bảng có dữ liệu. Sau đó mở Action History. Ảnh phải nhìn rõ các cột Device Name, Action, Status, User, Time và cụm phân trang rút gọn. Nên để trong bảng xuất hiện cả thao tác ON và OFF, ưu tiên các bản ghi SUCCESS.
+
+Chú thích hình: Giao diện Action History ghi nhận lịch sử điều khiển thiết bị.
+
+Giao diện Profile
+
+Trang Profile hiển thị thông tin người thực hiện dự án và các thông tin liên quan.
+
+Dữ liệu Profile được backend lấy từ bảng users trong SQLite thông qua API /api/profile. Backend sử dụng user_id trong JWT để trả đúng thông tin của người đang đăng nhập thay vì gắn cứng username.
+
+Việc đưa thông tin Profile vào backend giúp dữ liệu không bị ghi cứng trực tiếp trong component giao diện và có thể thay đổi trong database khi cần.
+
+[Chèn hình – Profile]
+
+Cách chụp ảnh: Mở trang Profile toàn màn hình. Đảm bảo họ tên, mã sinh viên và lớp hiển thị đúng. Nếu giao diện có các liên kết GitHub, Figma hoặc tài liệu dự án thì có thể để xuất hiện trong hình. Không hiển thị thông tin nhạy cảm không cần thiết.
+
+Chú thích hình: Giao diện Profile của hệ thống IoT Monitoring.
+
+Kiểm thử tích hợp hệ thống và đánh giá kết quả
+
+Kiểm thử luồng giám sát dữ liệu
+
+Luồng giám sát được kiểm thử từ phần cứng tới giao diện Web.
+
+Sau khi được cấp nguồn, ESP8266 đọc dữ liệu từ DHT11 và LDR. Các giá trị được đóng gói thành JSON và publish lên MQTT Broker thông qua topic iot/node01/sensors.
+
+Backend đã subscribe topic này nên nhận được message, kiểm tra dữ liệu và lưu ba bản ghi nhiệt độ, độ ẩm và ánh sáng vào SQLite.
+
+Sau đó backend phát sự kiện Socket.IO tới các kết nối đã xác thực để frontend nhận dữ liệu mới. Dashboard cập nhật các giá trị cảm biến và biểu đồ mà không cần tải lại trang.
+
+Kết quả kiểm thử bằng Postman cũng cho thấy /api/sensors/latest trả đúng bộ dữ liệu mới nhất. Trong một lần kiểm thử, hệ thống nhận được nhiệt độ 28,5 °C, độ ẩm 56% và giá trị ánh sáng 878 ADC.
+
+Như vậy, luồng:
+
+ESP8266 → MQTT Broker → Backend → SQLite → REST API/Socket.IO → Frontend
+
+đã được thiết lập và hoạt động.
+
+[Chèn hình – Đối chiếu dữ liệu cảm biến toàn hệ thống]
+
+Cách chụp ảnh: Đây nên là ảnh minh chứng tổng hợp. Mở Serial Monitor và trình duyệt Dashboard cạnh nhau trên màn hình. Chờ ESP8266 gửi một bản tin mới rồi chụp ngay khi giá trị trên Serial Monitor và Dashboard gần trùng nhau. Nếu màn hình không đủ rộng, có thể dùng Postman /api/sensors/latest thay cho Serial Monitor. Mục tiêu là chứng minh cùng một bộ dữ liệu đã đi từ phần cứng tới giao diện.
+
+Chú thích hình: Đối chiếu dữ liệu cảm biến giữa ESP8266, backend và giao diện Web.
+
+Kiểm thử luồng điều khiển thiết bị
+
+Luồng điều khiển được kiểm thử theo chiều ngược lại từ giao diện tới phần cứng.
+
+Khi người dùng đã đăng nhập gửi lệnh bật hoặc tắt Đèn/Quạt, frontend gọi REST API điều khiển của backend và gửi JWT trong header Authorization.
+
+Backend xác thực token, kiểm tra trạng thái thiết bị, tạo lịch sử PENDING gắn với người dùng trong JWT và publish lệnh MQTT lên topic action tương ứng.
+
+MQTT Broker chuyển tiếp message tới ESP8266. ESP8266 nhận message trong hàm callback MQTT, xác định topic và payload, sau đó điều khiển chân D5 hoặc D6.
+
+Khi lệnh được xử lý, ESP8266 publish SUCCESS lên topic status. Backend nhận phản hồi, cập nhật trạng thái thiết bị trong bảng devices, đồng thời chuyển lịch sử từ PENDING thành SUCCESS.
+
+Socket.IO sau đó truyền trạng thái mới tới frontend để giao diện và Action History được đồng bộ.
+
+Ngoài điều khiển riêng từng thiết bị, hệ thống còn hỗ trợ topic iot/node01/all/action để bật hoặc tắt đồng thời cả Đèn và Quạt.
+
+Luồng điều khiển tổng quát là:
+
+Frontend → REST API → Backend → MQTT Broker → ESP8266 → GPIO → LED
+
+Sau khi thực hiện:
+
+ESP8266 → MQTT status → Backend → SQLite → Socket.IO → Frontend
+
+Cơ chế phản hồi này giúp hệ thống không coi một request HTTP thành công là bằng chứng duy nhất cho việc thiết bị đã thực sự xử lý lệnh.
+
+[Chèn hình – Đối chiếu điều khiển thiết bị]
+
+Cách chụp ảnh: Bật Đèn trên Dashboard và giữ LED đèn đang sáng. Chụp một ảnh phần cứng nhìn rõ LED sáng. Sau đó chụp Dashboard với trạng thái Đèn đang ON và Action History có bản ghi ON – SUCCESS gần nhất. Nếu muốn tạo minh chứng rõ hơn, có thể ghép hai ảnh trên cùng một trang Word thay vì cố chụp cả mạch và màn hình trong một ảnh.
+
+Chú thích hình: Đối chiếu kết quả điều khiển giữa phần cứng, Dashboard và lịch sử hoạt động.
+
+Đánh giá kết quả triển khai
+
+Qua quá trình triển khai và kiểm thử, hệ thống đã hình thành được luồng IoT hoàn chỉnh từ tầng phần cứng đến ứng dụng Web.
+
+ESP8266 có khả năng thu thập dữ liệu nhiệt độ, độ ẩm và ánh sáng, truyền dữ liệu thông qua MQTT và nhận lệnh điều khiển từ Broker.
+
+Backend Node.js/Express thực hiện vai trò trung gian giữa phần cứng và giao diện. Backend có khả năng kết nối MQTT Broker, nhận dữ liệu cảm biến, lưu dữ liệu trong SQLite, cung cấp REST API và truyền các cập nhật tới frontend thông qua Socket.IO. Cơ chế đăng nhập JWT đã được tích hợp để bảo vệ cả REST API và kết nối thời gian thực; mật khẩu người dùng được lưu dưới dạng băm bcrypt.
+
+Các REST API chính đã được kiểm thử bằng Postman. API Login cấp access token cho tài khoản hợp lệ và API được bảo vệ trả về 401 khi thiếu token; API Health trả về trạng thái backend và MQTT; API sensor trả về dữ liệu cảm biến thực tế; API chart cung cấp dữ liệu lịch sử; API devices cung cấp trạng thái thiết bị; các API điều khiển và lịch sử phục vụ quá trình bật/tắt và theo dõi kết quả thao tác.
+
+Frontend React đã có khả năng đăng nhập, đăng xuất và hiển thị dữ liệu cảm biến từ backend thay cho dữ liệu mẫu trước đó. Các trang Dashboard, Data Sensor, Action History và Profile được kết nối với dữ liệu của hệ thống và chỉ truy cập được sau khi xác thực.
+
+Trong quá trình chạy thực tế, dữ liệu cảm biến được ghi nhận liên tục theo chu kỳ 5 giây nên số bản ghi trong bảng sensor_data tăng nhanh. Hệ thống đã áp dụng phân trang phía server cho Data Sensor và Action History, đồng thời rút gọn cụm số trang bằng dấu “…” để không làm tràn bố cục khi có hàng trăm trang. Cách xử lý này cũng giảm lượng dữ liệu truyền về trình duyệt trong mỗi request.
+
+Nhìn chung, các thành phần phần cứng, MQTT Broker, backend, cơ sở dữ liệu, REST API và frontend đã được kết nối thành một hệ thống thống nhất. Hệ thống đáp ứng các chức năng chính gồm đăng nhập và xác thực người dùng, giám sát dữ liệu cảm biến, lưu trữ lịch sử, hiển thị biểu đồ, tra cứu dữ liệu, điều khiển thiết bị và theo dõi lịch sử điều khiển.

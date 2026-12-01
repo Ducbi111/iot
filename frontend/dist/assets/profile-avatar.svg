@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title description">
+  <title id="title">Ảnh đại diện VT</title>
+  <desc id="description">Ảnh đại diện mặc định với chữ VT trên nền xanh</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1abc9c"/>
+      <stop offset="1" stop-color="#2980b9"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="200" fill="url(#background)"/>
+  <circle cx="200" cy="200" r="158" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="4"/>
+  <circle cx="315" cy="90" r="42" fill="#fff" fill-opacity=".12"/>
+  <circle cx="75" cy="310" r="58" fill="#fff" fill-opacity=".08"/>
+  <text x="200" y="235" text-anchor="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="118" font-weight="700" letter-spacing="4">VT</text>
+</svg>
